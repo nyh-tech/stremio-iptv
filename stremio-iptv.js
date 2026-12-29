@@ -2,6 +2,7 @@
 // Run:  node stremio-iptv.js
 // Env:  COUNTRY=US   home country, shown first
 //       ONLY=US,IL   keep only these countries (optional)
+//       PIN=US,IL,IR   countries at the top of the country list, in this order
 //       PORT=7000
 const http = require('http');
 const crypto = require('crypto');
@@ -9,6 +10,7 @@ const crypto = require('crypto');
 const PORT = Number(process.env.PORT) || 7000;
 const HOME = (process.env.COUNTRY || 'US').toUpperCase();
 const ONLY = (process.env.ONLY || '').toUpperCase().split(',').map(s => s.trim()).filter(Boolean);
+const PIN = (process.env.PIN || 'US,IL,IR').toUpperCase().split(',').map(s => s.trim()).filter(Boolean);
 const API = process.env.API_BASE || 'https://iptv-org.github.io/api';
 const PREFIX = 'iptvorg:';
 const PAGE = 100;
@@ -86,11 +88,14 @@ async function load() {
   );
   const names = values => [...new Set(values)].filter(n => n !== UNSORTED).sort((a, b) => a.localeCompare(b));
   const withUnsorted = (n, has) => (has ? [...n, UNSORTED] : n);
+  const allCountries = names(list.map(i => i.country));
+  const pinned = PIN.map(code => countryName.get(code)).filter(n => allCountries.includes(n));
+  const countryOrder = [...new Set([...pinned, ...allCountries])];
   db = {
     items,
     list,
     homeName: list.some(i => i.code === HOME) ? countryName.get(HOME) : null,
-    countries: withUnsorted(names(list.map(i => i.country)), list.some(i => !i.code)),
+    countries: withUnsorted(countryOrder, list.some(i => !i.code)),
     categories: withUnsorted(names(list.flatMap(i => i.categories)), list.some(i => i.categories.includes(UNSORTED))),
   };
   console.log(`${new Date().toISOString()} loaded ${items.size} channels`);
@@ -98,7 +103,7 @@ async function load() {
 
 const manifest = () => ({
   id: 'community.iptvorg.live',
-  version: '1.0.1',
+  version: '1.0.2',
   name: 'IPTV-org Live TV',
   description: 'Publicly available live TV channels indexed by the iptv-org project.',
   resources: ['catalog', { name: 'meta', types: ['tv'], idPrefixes: [PREFIX] }, { name: 'stream', types: ['tv'], idPrefixes: [PREFIX] }],
