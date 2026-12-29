@@ -42,6 +42,15 @@ async function load() {
     if (!best || logoScore(l) > logoScore(best)) logoFor.set(l.channel, l);
   }
 
+  // Stremio crops posters to a square, so logos that aren't square get padded by wsrv.nl.
+  // default=1 makes it fall back to the original image if it can't load it.
+  const posterFor = l => {
+    if (!l) return undefined;
+    const ratio = l.width / l.height;
+    if (ratio > 0.87 && ratio < 1.15) return l.url;
+    return `https://wsrv.nl/?url=${encodeURIComponent(l.url)}&w=300&h=300&fit=contain&cbg=00000000&output=png&default=1`;
+  };
+
   const items = new Map();
   for (const s of streams) {
     if (!/^https?:/i.test(s.url)) continue; // drops the few rtmp/rtsp/srt links
@@ -61,6 +70,7 @@ async function load() {
         country: c ? countryName.get(c.country) || c.country : UNSORTED,
         categories: cats.length ? cats : [UNSORTED],
         logo: logoFor.get(s.channel)?.url,
+        poster: posterFor(logoFor.get(s.channel)),
         website: c?.website || undefined,
         text: fold([c ? c.name : s.title, ...(c?.alt_names || []), c?.network || ''].join(' | ')),
         streams: [],
@@ -88,7 +98,7 @@ async function load() {
 
 const manifest = () => ({
   id: 'community.iptvorg.live',
-  version: '1.0.0',
+  version: '1.0.1',
   name: 'IPTV-org Live TV',
   description: 'Publicly available live TV channels indexed by the iptv-org project.',
   resources: ['catalog', { name: 'meta', types: ['tv'], idPrefixes: [PREFIX] }, { name: 'stream', types: ['tv'], idPrefixes: [PREFIX] }],
@@ -96,7 +106,8 @@ const manifest = () => ({
   idPrefixes: [PREFIX],
   catalogs: [
     { type: 'tv', id: 'country', name: 'Live TV by country', extra: [{ name: 'genre', options: db.countries }, { name: 'search' }, { name: 'skip' }] },
-    { type: 'tv', id: 'category', name: 'Live TV by category', extra: [{ name: 'genre', options: db.categories }, { name: 'skip' }] },
+    // isRequired keeps this one in Discover only, so the home screen doesn't show the same row twice.
+    { type: 'tv', id: 'category', name: 'Live TV by category', extra: [{ name: 'genre', options: db.categories, isRequired: true }, { name: 'skip' }] },
   ],
 });
 
@@ -104,7 +115,7 @@ const preview = i => ({
   id: i.id,
   type: 'tv',
   name: i.name,
-  poster: i.logo,
+  poster: i.poster,
   posterShape: 'square',
   genres: i.categories,
 });
